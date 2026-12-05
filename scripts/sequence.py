@@ -19,7 +19,7 @@ def _apply_start_position(side, frame):
         load_pose(shape, side=side, apply_arm=False, apply_fingers=True, keyframe_on_frame=frame)
 
 
-def _apply_pose_offsets(hd, side, frame):
+def _apply_pose_offsets(hd, side, frame, skip_arm=False):
     """Apply arm_rot_offset and hand_rot_offset deltas (degrees) from signs.json, then re-keyframe."""
     arm_name  = LEFTARM_EMPTY  if side == "left" else RIGHTARM_EMPTY
     hand_name = LEFTHAND_EMPTY if side == "left" else RIGHTHAND_EMPTY
@@ -27,7 +27,7 @@ def _apply_pose_offsets(hd, side, frame):
     arm_rot  = hd.get("arm_rot_offset")
     hand_rot = hd.get("hand_rot_offset")
 
-    if arm_rot:
+    if arm_rot and not skip_arm:
         obj = bpy.data.objects.get(arm_name)
         if obj:
             dx = math.radians(arm_rot[0])
@@ -50,7 +50,7 @@ def _apply_pose_offsets(hd, side, frame):
             obj.keyframe_insert(data_path="rotation_euler", frame=frame)
 
 
-def lock_pose_at_frame(location, orientation, shape, frame, side="right", use_location=True, apply_orientation=True):
+def lock_pose_at_frame(location, orientation, shape, frame, side="right", use_location=True, apply_orientation=True, saved_arm_rot=None):
     hand_name, arm_name, finger_list = get_rig_info(side)
 
     if apply_orientation:
@@ -60,6 +60,11 @@ def lock_pose_at_frame(location, orientation, shape, frame, side="right", use_lo
         load_pose(orientation, side=side, apply_arm=True, apply_fingers=False,
                   apply_arm_location=False, apply_arm_rotation=True,
                   keyframe_on_frame=frame)
+        if saved_arm_rot is not None:
+            arm_obj = bpy.data.objects.get(arm_name)
+            if arm_obj:
+                arm_obj.rotation_euler = saved_arm_rot
+                arm_obj.keyframe_insert(data_path="rotation_euler", frame=frame)
     else:
         for part_name in [arm_name]:
             obj = bpy.data.objects.get(part_name)
@@ -152,8 +157,7 @@ def create_sequence(sentence):
 
         # --- EYES ---
         eyes_data = data.get("eyes")
-        if eyes_data:
-            animate_eyes(eyes_data, current_frame, target_frame, move_end_frame, settle_frame)
+        animate_eyes(eyes_data, current_frame, target_frame, move_end_frame, settle_frame)
 
         # --- SHOULDERS ---
         right_shoulder = data.get("right_shoulder")
@@ -164,6 +168,7 @@ def create_sequence(sentence):
         # --- MOVEMENT ---
         protect_rotation  = False
         per_side_end_shape = {}
+        per_side_arm_rot  = {}
 
         for side, hd in sides_config.items():
             move = hd.get("move")
@@ -173,6 +178,13 @@ def create_sequence(sentence):
             protect_rotation |= pr
             if es:
                 per_side_end_shape[side] = es
+            # if orbit used arm_rot_*, snapshot the arm's final rotation now
+            move_dict = move if isinstance(move, dict) else {}
+            if move_dict.get("type") == "orbit" and any(move_dict.get(k, 0) for k in ("arm_rot_x", "arm_rot_y", "arm_rot_z")):
+                arm_name = LEFTARM_EMPTY if side == "left" else RIGHTARM_EMPTY
+                arm_obj  = bpy.data.objects.get(arm_name)
+                if arm_obj:
+                    per_side_arm_rot[side] = arm_obj.rotation_euler.copy()
 
         # --- UNIFIED LOCKING ---
         bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
@@ -184,10 +196,11 @@ def create_sequence(sentence):
                     loc_pose, hd["orientation"], lock_shape, frame,
                     side=side,
                     use_location=False,
-                    apply_orientation=not protect_rotation
+                    apply_orientation=not protect_rotation,
+                    saved_arm_rot=per_side_arm_rot.get(side)
                 )
                 if not protect_rotation:
-                    _apply_pose_offsets(hd, side, frame)
+                    _apply_pose_offsets(hd, side, frame, skip_arm=side in per_side_arm_rot)
 
         # Hold expression through the sign — prevents BEZIER from fading early
         keyframe_expression(expression, settle_frame)

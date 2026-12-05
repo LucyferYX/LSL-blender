@@ -17,6 +17,10 @@ HEAD_EMPTY          = "Empty_Head"
 CHEST_EMPTY         = "Empty_Chest"
 LEFTEYE_EMPTY       = "Empty_LeftEye"
 RIGHTEYE_EMPTY      = "Empty_RightEye"
+
+# Default eye rotations (degrees) applied to all signs unless overridden by signs.json "eyes"
+DEFAULT_RIGHTEYE_ROT = (-0.2, 0.0, -0.1)   # (rot_x, rot_y, rot_z)
+DEFAULT_LEFTEYE_ROT  = (-0.2, 0.0,  0.1)
 RIGHTSHOULDER_EMPTY = "Empty_RightShoulder"
 LEFTSHOULDER_EMPTY  = "Empty_LeftShoulder"
 

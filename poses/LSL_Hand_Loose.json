@@ -1,0 +1,109 @@
+{
+    "fingers": {
+        "Empty_RightHandThumb1": {
+            "location": [
+                -0.105,
+                -0.277,
+                1.427
+            ]
+        },
+        "Empty_RightHandThumb2": {
+            "location": [
+                -0.131,
+                -0.285,
+                1.46
+            ]
+        },
+        "Empty_RightHandThumb3": {
+            "location": [
+                -0.141,
+                -0.282,
+                1.478
+            ]
+        },
+        "Empty_RightHandIndex1": {
+            "location": [
+                -0.085,
+                -0.261,
+                1.494
+            ]
+        },
+        "Empty_RightHandIndex2": {
+            "location": [
+                -0.094,
+                -0.259,
+                1.511
+            ]
+        },
+        "Empty_RightHandIndex3": {
+            "location": [
+                -0.11,
+                -0.257,
+                1.522
+            ]
+        },
+        "Empty_RightHandMiddle1": {
+            "location": [
+                -0.082,
+                -0.241,
+                1.501
+            ]
+        },
+        "Empty_RightHandMiddle2": {
+            "location": [
+                -0.098,
+                -0.238,
+                1.516
+            ]
+        },
+        "Empty_RightHandMiddle3": {
+            "location": [
+                -0.112,
+                -0.238,
+                1.528
+            ]
+        },
+        "Empty_RightHandRing1": {
+            "location": [
+                -0.08,
+                -0.222,
+                1.497
+            ]
+        },
+        "Empty_RightHandRing2": {
+            "location": [
+                -0.094,
+                -0.221,
+                1.512
+            ]
+        },
+        "Empty_RightHandRing3": {
+            "location": [
+                -0.105,
+                -0.219,
+                1.522
+            ]
+        },
+        "Empty_RightHandPinky1": {
+            "location": [
+                -0.08,
+                -0.204,
+                1.49
+            ]
+        },
+        "Empty_RightHandPinky2": {
+            "location": [
+                -0.089,
+                -0.202,
+                1.503
+            ]
+        },
+        "Empty_RightHandPinky3": {
+            "location": [
+                -0.1,
+                -0.202,
+                1.514
+            ]
+        }
+    }
+}

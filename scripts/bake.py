@@ -92,8 +92,7 @@ def _animate_sign_for_baking(word, data, start_frame=1):
         animate_chest(chest_data, start_frame, sign_frame, move_end, settle_frame)
 
     # ── Eyes ──────────────────────────────────────────────────────────────────
-    if eyes_data:
-        animate_eyes(eyes_data, start_frame, sign_frame, move_end, settle_frame)
+    animate_eyes(eyes_data, start_frame, sign_frame, move_end, settle_frame)
 
     # ── Shoulders ─────────────────────────────────────────────────────────────
     if right_shoulder or left_shoulder:

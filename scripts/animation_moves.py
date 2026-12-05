@@ -81,6 +81,7 @@ def animate_head(head_action, start_transition, start_hold, end_hold, end_settle
     elif isinstance(head_action, dict):
         # Static pose: transition in, hold, transition out.
         # Only specify keys that differ from the default (loc_x/y/z, rot_x/y/z in degrees).
+        # Optional move_rot_x/y/z and move_loc_x/y/z apply an additional delta during the hold.
         base_rot = (math.radians(90), 0, 0)
         target_loc = (
             head_action.get("loc_x", base_loc[0]),
@@ -92,12 +93,32 @@ def animate_head(head_action, start_transition, start_hold, end_hold, end_settle
             math.radians(head_action.get("rot_y", 0)),
             math.radians(head_action.get("rot_z", 0)),
         )
+        move_rot_delta = (
+            math.radians(head_action.get("move_rot_x", 0)),
+            math.radians(head_action.get("move_rot_y", 0)),
+            math.radians(head_action.get("move_rot_z", 0)),
+        )
+        move_loc_delta = (
+            head_action.get("move_loc_x", 0),
+            head_action.get("move_loc_y", 0),
+            head_action.get("move_loc_z", 0),
+        )
+        end_hold_rot = (
+            target_rot[0] + move_rot_delta[0],
+            target_rot[1] + move_rot_delta[1],
+            target_rot[2] + move_rot_delta[2],
+        )
+        end_hold_loc = (
+            target_loc[0] + move_loc_delta[0],
+            target_loc[1] + move_loc_delta[1],
+            target_loc[2] + move_loc_delta[2],
+        )
 
         head.location = base_loc
         head.keyframe_insert(data_path="location", frame=start_transition)
         head.location = target_loc
         head.keyframe_insert(data_path="location", frame=start_hold)
-        head.location = target_loc
+        head.location = end_hold_loc
         head.keyframe_insert(data_path="location", frame=end_hold)
         head.location = base_loc
         head.keyframe_insert(data_path="location", frame=end_settle)
@@ -106,7 +127,7 @@ def animate_head(head_action, start_transition, start_hold, end_hold, end_settle
         head.keyframe_insert(data_path="rotation_euler", frame=start_transition)
         head.rotation_euler = target_rot
         head.keyframe_insert(data_path="rotation_euler", frame=start_hold)
-        head.rotation_euler = target_rot
+        head.rotation_euler = end_hold_rot
         head.keyframe_insert(data_path="rotation_euler", frame=end_hold)
         head.rotation_euler = base_rot
         head.keyframe_insert(data_path="rotation_euler", frame=end_settle)
@@ -193,23 +214,32 @@ def animate_chest(chest_data, start_transition, start_hold, end_hold, end_settle
 
 def animate_eyes(eyes_data, start_transition, start_hold, end_hold, end_settle):
     """Drives Empty_LeftEye and Empty_RightEye rotation (x/y/z in degrees) for gaze direction.
-    eyes_data: dict with optional rot_x, rot_y, rot_z keys (degrees). Base rotation is (0,0,0)."""
+    eyes_data: dict with optional rot_x, rot_y, rot_z (degrees), or None to use defaults.
+    Defaults: right (-0.5, 0, -0.5), left (-0.5, 0, +0.5). Base (transition/return) is also the default."""
     left_eye  = bpy.data.objects.get(LEFTEYE_EMPTY)
     right_eye = bpy.data.objects.get(RIGHTEYE_EMPTY)
     if not left_eye and not right_eye: return
 
-    base_rot = (0.0, 0.0, 0.0)
+    def _deg3(tup):
+        return tuple(math.radians(v) for v in tup)
+
+    right_default = _deg3(DEFAULT_RIGHTEYE_ROT)
+    left_default  = _deg3(DEFAULT_LEFTEYE_ROT)
 
     if isinstance(eyes_data, dict):
-        target_rot = (
-            math.radians(eyes_data.get("rot_x", 0)),
-            math.radians(eyes_data.get("rot_y", 0)),
-            math.radians(eyes_data.get("rot_z", 0)),
-        )
+        rx = math.radians(eyes_data.get("rot_x", 0))
+        ry = math.radians(eyes_data.get("rot_y", 0))
+        rz = math.radians(eyes_data.get("rot_z", 0))
+        right_target = (rx, ry, rz)
+        left_target  = (rx, ry, rz)
     else:
-        target_rot = base_rot
+        right_target = right_default
+        left_target  = left_default
 
-    for eye in (left_eye, right_eye):
+    for eye, base_rot, target_rot in (
+        (right_eye, right_default, right_target),
+        (left_eye,  left_default,  left_target),
+    ):
         if not eye: continue
         eye.rotation_euler = base_rot
         eye.keyframe_insert(data_path="rotation_euler", frame=start_transition)
@@ -410,9 +440,11 @@ def animate_wave(start_frame, duration, side="right", rot_x=0, rot_y=0, rot_z=0,
 
 def animate_checkmark(start_frame, duration, side="right",
                       rot1_x=0, rot1_y=30, rot1_z=-30,
-                      rot2_x=0, rot2_y=0,  rot2_z=-75):
+                      rot2_x=0, rot2_y=0,  rot2_z=-75,
+                      arm_rot_x=0, arm_rot_y=0, arm_rot_z=0):
     r"""Wrist sweeps: natural pose → rot1 (\) → rot2 (/) forming a \/ checkmark arc.
     All rot values in degrees, mirrored automatically for the left hand.
+    arm_rot_x/y/z: optional rotation delta applied to the arm empty at end_frame (mirrored automatically).
     Override any value per sign: {"type": "checkmark", "rot1_x": 20, "rot1_z": 15, "rot2_z": -15}"""
     wrist = bpy.data.objects.get(_hand_empty(side))
     if not wrist: return
@@ -431,6 +463,15 @@ def animate_checkmark(start_frame, duration, side="right",
     wrist.rotation_euler = (base_rot.x + d2x, base_rot.y + d2y, base_rot.z + d2z)
     wrist.keyframe_insert(data_path="rotation_euler", frame=end_frame)
     bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
+
+    arm_obj = bpy.data.objects.get(_forearm_empty(side))
+    if arm_obj and (arm_rot_x != 0 or arm_rot_y != 0 or arm_rot_z != 0):
+        dax, day, daz = _mirror_rot(math.radians(arm_rot_x), math.radians(arm_rot_y), math.radians(arm_rot_z), side)
+        arm_start_rot = arm_obj.rotation_euler.copy()
+        arm_obj.keyframe_insert(data_path="rotation_euler", frame=start_frame)
+        arm_obj.rotation_euler = (arm_start_rot.x + dax, arm_start_rot.y + day, arm_start_rot.z + daz)
+        arm_obj.keyframe_insert(data_path="rotation_euler", frame=end_frame)
+        _set_bezier_on_object(arm_obj, start_frame, end_frame)
 
     if wrist.animation_data and wrist.animation_data.action:
         action = wrist.animation_data.action
@@ -863,7 +904,10 @@ def animate_circle(start_frame, duration, side="right", plane="xz",
 def animate_orbit(start_frame, duration, side="right", plane="xz",
                   radius_a=0.05, radius_b=None, cycles=2, direction="cw",
                   settle=False, phase=0, arc=1.0,
-                  rot_x=0, rot_y=0, rot_z=0):
+                  rot_x=0, rot_y=0, rot_z=0,
+                  rot_cycle_x=0, rot_cycle_y=0, rot_cycle_z=0,
+                  arm_rot_x=0, arm_rot_y=0, arm_rot_z=0,
+                  drift_loc_x=0, drift_loc_y=0, drift_loc_z=0):
     """Moves the hand empty in a circular or oval location path.
     plane:     which pair of world axes the circle is drawn in:
                "xz" — frontal (X left/right + Z up/down, circle faces viewer),
@@ -882,9 +926,17 @@ def animate_orbit(start_frame, duration, side="right", plane="xz",
                t=0 regardless of phase.
     arc:       fraction of the full circle to trace (1.0 = complete loop, 0.75 = 3/4, etc.).
                Values < 1.0 leave the hand at a non-zero offset unless settle=True.
-    rot_x/y/z: total rotation delta (degrees) applied to the hand empty's rotation_euler
-               over the duration of the orbit. The rotation interpolates linearly from the
-               starting orientation to start+delta. rot_x negated for left hand."""
+    rot_x/y/z: total rotation delta (degrees) applied linearly over the full duration —
+               hand ends at start+delta. rot_x negated for left hand.
+    rot_cycle_x/y/z: per-cycle rotation (degrees) applied as sin(π·p) per cycle, where p
+               is position within that cycle (0→1). Rotation peaks at each cycle's midpoint
+               and returns to zero at each cycle's end — same rhythm as the orbit loop.
+               rot_cycle_x negated for left hand. Independent of rot_x/y/z.
+    arm_rot_x/y/z: total rotation delta (degrees) applied linearly to the arm empty over
+               the full duration. Mirrored automatically for left hand.
+    drift_loc_x/y/z: total location drift (metres) accumulated linearly over the full
+               duration and added on top of the circular path at each keyframe.
+               drift_loc_x negated for left hand."""
     wrist = bpy.data.objects.get(_hand_empty(side))
     if not wrist: return
 
@@ -897,6 +949,22 @@ def animate_orbit(start_frame, duration, side="right", plane="xz",
     dry = math.radians(rot_y)
     drz = math.radians(rot_z)
     has_rot = (rot_x != 0 or rot_y != 0 or rot_z != 0)
+
+    dcrx = math.radians(-rot_cycle_x if side == "left" else rot_cycle_x)
+    dcry = math.radians(rot_cycle_y)
+    dcrz = math.radians(rot_cycle_z)
+    has_cycle_rot = (rot_cycle_x != 0 or rot_cycle_y != 0 or rot_cycle_z != 0)
+
+    arm_obj = bpy.data.objects.get(_forearm_empty(side))
+    dax, day, daz = _mirror_rot(math.radians(arm_rot_x), math.radians(arm_rot_y), math.radians(arm_rot_z), side)
+    has_arm_rot = (dax != 0 or day != 0 or daz != 0) and arm_obj
+    arm_rot_origin = arm_obj.rotation_euler.copy() if has_arm_rot else None
+
+    dlx = -drift_loc_x if side == "left" else drift_loc_x
+    dly = drift_loc_y
+    dlz = drift_loc_z
+    has_drift_loc = (dlx != 0 or dly != 0 or dlz != 0)
+
     plane_axes = {"xz": (0, 2), "xy": (0, 1), "yz": (1, 2)}
     idx_a, idx_b = plane_axes.get(plane, (0, 2))
     phase_rad = math.radians(phase)
@@ -919,8 +987,13 @@ def animate_orbit(start_frame, duration, side="right", plane="xz",
     # final arc position (= origin only when arc=1.0 and cycles is whole number)
     t_final = phase_rad + arc * cycles * 2 * math.pi
     final_loc = list(origin)
+    final_loc[0] += dlx
+    final_loc[1] += dly
+    final_loc[2] += dlz
     final_loc[idx_a] += sign * radius_a * (math.sin(t_final) - math.sin(phase_rad))
     final_loc[idx_b] += radius_b * (math.cos(phase_rad) - math.cos(t_final))
+
+    steps_per_cycle = n_steps  # 8 steps per cycle (before arc scaling)
 
     inserted = set()
     bpy.context.preferences.edit.keyframe_new_interpolation_type = 'BEZIER'
@@ -931,36 +1004,58 @@ def animate_orbit(start_frame, duration, side="right", plane="xz",
         if frame in inserted:
             continue
         inserted.add(frame)
+        progress = i / loop_steps if loop_steps > 0 else 1.0
         loc = list(origin)
+        loc[0] += dlx * progress
+        loc[1] += dly * progress
+        loc[2] += dlz * progress
         loc[idx_a] += sign * radius_a * (math.sin(t) - math.sin(phase_rad))
         loc[idx_b] += radius_b * (math.cos(phase_rad) - math.cos(t))
         wrist.location = Vector(loc)
         wrist.keyframe_insert(data_path="location", frame=frame)
-        if has_rot:
-            progress = i / loop_steps if loop_steps > 0 else 1.0
+        if has_rot or has_cycle_rot:
+            # position within the current cycle (0→1), wrapping each cycle
+            cycle_pos = math.fmod(i, steps_per_cycle) / steps_per_cycle if steps_per_cycle > 0 else 0.0
+            sin_weight = math.sin(math.pi * cycle_pos)
             wrist.rotation_euler = Euler((
-                rot_origin[0] + drx * progress,
-                rot_origin[1] + dry * progress,
-                rot_origin[2] + drz * progress,
+                rot_origin[0] + drx * progress + dcrx * sin_weight,
+                rot_origin[1] + dry * progress + dcry * sin_weight,
+                rot_origin[2] + drz * progress + dcrz * sin_weight,
             ), rot_origin.order)
             wrist.keyframe_insert(data_path="rotation_euler", frame=frame)
+        if has_arm_rot:
+            arm_obj.rotation_euler = Euler((
+                arm_rot_origin[0] + dax * progress,
+                arm_rot_origin[1] + day * progress,
+                arm_rot_origin[2] + daz * progress,
+            ), arm_rot_origin.order)
+            arm_obj.keyframe_insert(data_path="rotation_euler", frame=frame)
 
     if settle and end_frame not in inserted:
         wrist.location = Vector(final_loc)
         wrist.keyframe_insert(data_path="location", frame=end_frame)
-        if has_rot:
+        if has_rot or has_cycle_rot:
+            # cycle rotation returns to zero at cycle end; only linear drift remains
             wrist.rotation_euler = Euler((
                 rot_origin[0] + drx,
                 rot_origin[1] + dry,
                 rot_origin[2] + drz,
             ), rot_origin.order)
             wrist.keyframe_insert(data_path="rotation_euler", frame=end_frame)
+        if has_arm_rot:
+            arm_obj.rotation_euler = Euler((
+                arm_rot_origin[0] + dax,
+                arm_rot_origin[1] + day,
+                arm_rot_origin[2] + daz,
+            ), arm_rot_origin.order)
+            arm_obj.keyframe_insert(data_path="rotation_euler", frame=end_frame)
 
+    needs_rot_kf = has_rot or has_cycle_rot
     if wrist.animation_data and wrist.animation_data.action:
         action = wrist.animation_data.action
         if hasattr(action, "fcurves"):
             for fcurve in action.fcurves:
-                if "location" in fcurve.data_path or (has_rot and "rotation_euler" in fcurve.data_path):
+                if "location" in fcurve.data_path or (needs_rot_kf and "rotation_euler" in fcurve.data_path):
                     for kp in fcurve.keyframe_points:
                         if start_frame <= kp.co[0] <= end_frame:
                             kp.interpolation = 'BEZIER'
@@ -978,55 +1073,108 @@ def animate_orbit(start_frame, duration, side="right", plane="xz",
             rot_origin[1] + dry,
             rot_origin[2] + drz,
         ), rot_origin.order)
+    elif has_cycle_rot:
+        # cycle rot returns to zero — leave wrist at its original rotation
+        wrist.rotation_euler = rot_origin
+    if has_arm_rot:
+        arm_obj.rotation_euler = Euler((
+            arm_rot_origin[0] + dax,
+            arm_rot_origin[1] + day,
+            arm_rot_origin[2] + daz,
+        ), arm_rot_origin.order)
 
 
 def animate_scallop(start_frame, duration, side="right",
                     loc_x=0, loc_y=0, loc_z=0,
-                    arch_height=0.04, cycles=3, settle=False):
+                    arch_height=0.04, cycles=3, settle=False,
+                    rot_x=0, rot_y=0, rot_z=0,
+                    drift_rot_x=0, drift_rot_y=0, drift_rot_z=0):
     """Traces N upward-arching scallop curves (◠◠◠) while drifting diagonally.
 
     The hand travels (loc_x, loc_y, loc_z) total over all cycles. Each cycle is
     one upward arch: the midpoint rises arch_height above the travel line in world Z.
     loc_x is negated for left hand; loc_y/loc_z applied as-is.
-    settle=True eases the final position in smoothly (EASE_IN on last keyframe)."""
+    settle=True eases the final position in smoothly (EASE_IN on last keyframe).
+
+    rot_x/y/z: optional rotation delta (degrees) applied at each scallop peak.
+    At each arch midpoint the rotation is fully achieved; at each end-point (bottom)
+    the rotation returns to the origin. Mirrored for the left hand (y and z negated).
+
+    drift_rot_x/y/z: optional rotation (degrees) accumulated evenly over the full
+    duration, independent of scallop cycles. Applied as an additive offset on top of
+    rot_x/y/z at every keyframe, proportional to that frame's position in time.
+    Mirrored for the left hand (y and z negated)."""
     wrist = bpy.data.objects.get(_hand_empty(side))
     if not wrist: return
 
-    origin = wrist.location.copy()
+    origin_loc = wrist.location.copy()
     dlx = -loc_x if side == "left" else loc_x
     dly, dlz = loc_y, loc_z
+
+    has_rot       = rot_x != 0 or rot_y != 0 or rot_z != 0
+    has_drift_rot = drift_rot_x != 0 or drift_rot_y != 0 or drift_rot_z != 0
+    needs_rot_kf  = has_rot or has_drift_rot
+
+    origin_rot = wrist.rotation_euler.copy() if needs_rot_kf else None
+    if has_rot:
+        drx, dry, drz = _mirror_rot(math.radians(rot_x), math.radians(rot_y), math.radians(rot_z), side)
+    else:
+        drx, dry, drz = 0.0, 0.0, 0.0
+    if has_drift_rot:
+        driftx, drifty, driftz = _mirror_rot(math.radians(drift_rot_x), math.radians(drift_rot_y), math.radians(drift_rot_z), side)
+    else:
+        driftx, drifty, driftz = 0.0, 0.0, 0.0
 
     frames_per_cycle = duration / cycles
     end_frame = start_frame + duration
 
     bpy.context.preferences.edit.keyframe_new_interpolation_type = 'BEZIER'
 
-    wrist.location = origin
+    wrist.location = origin_loc
     wrist.keyframe_insert(data_path="location", frame=start_frame)
+    if needs_rot_kf:
+        wrist.rotation_euler = origin_rot
+        wrist.keyframe_insert(data_path="rotation_euler", frame=start_frame)
 
     for i in range(cycles):
         t_mid = (i + 0.5) / cycles
         t_end = (i + 1.0) / cycles
+        mid_frame = round(start_frame + (i + 0.5) * frames_per_cycle)
+        cyc_end_frame = round(start_frame + (i + 1) * frames_per_cycle)
 
         wrist.location = (
-            origin.x + t_mid * dlx,
-            origin.y + t_mid * dly,
-            origin.z + t_mid * dlz + arch_height,
+            origin_loc.x + t_mid * dlx,
+            origin_loc.y + t_mid * dly,
+            origin_loc.z + t_mid * dlz + arch_height,
         )
-        wrist.keyframe_insert(data_path="location", frame=round(start_frame + (i + 0.5) * frames_per_cycle))
+        wrist.keyframe_insert(data_path="location", frame=mid_frame)
+        if needs_rot_kf:
+            wrist.rotation_euler = (
+                origin_rot[0] + drx + t_mid * driftx,
+                origin_rot[1] + dry + t_mid * drifty,
+                origin_rot[2] + drz + t_mid * driftz,
+            )
+            wrist.keyframe_insert(data_path="rotation_euler", frame=mid_frame)
 
         wrist.location = (
-            origin.x + t_end * dlx,
-            origin.y + t_end * dly,
-            origin.z + t_end * dlz,
+            origin_loc.x + t_end * dlx,
+            origin_loc.y + t_end * dly,
+            origin_loc.z + t_end * dlz,
         )
-        wrist.keyframe_insert(data_path="location", frame=round(start_frame + (i + 1) * frames_per_cycle))
+        wrist.keyframe_insert(data_path="location", frame=cyc_end_frame)
+        if needs_rot_kf:
+            wrist.rotation_euler = (
+                origin_rot[0] + t_end * driftx,
+                origin_rot[1] + t_end * drifty,
+                origin_rot[2] + t_end * driftz,
+            )
+            wrist.keyframe_insert(data_path="rotation_euler", frame=cyc_end_frame)
 
     if wrist.animation_data and wrist.animation_data.action:
         action = wrist.animation_data.action
         if hasattr(action, "fcurves"):
             for fcurve in action.fcurves:
-                if "location" in fcurve.data_path:
+                if "location" in fcurve.data_path or (needs_rot_kf and "rotation_euler" in fcurve.data_path):
                     for kp in fcurve.keyframe_points:
                         if start_frame <= kp.co[0] <= end_frame:
                             kp.interpolation = 'BEZIER'
@@ -1036,7 +1184,13 @@ def animate_scallop(start_frame, duration, side="right",
                                 kp.handle_left_type = 'EASE_IN'
 
     bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
-    wrist.location = Vector((origin.x + dlx, origin.y + dly, origin.z + dlz))
+    wrist.location = Vector((origin_loc.x + dlx, origin_loc.y + dly, origin_loc.z + dlz))
+    if needs_rot_kf:
+        wrist.rotation_euler = (
+            origin_rot[0] + driftx,
+            origin_rot[1] + drifty,
+            origin_rot[2] + driftz,
+        )
 
 
 # ── Move registry ─────────────────────────────────────────────────────────────
@@ -1058,13 +1212,13 @@ MOVE_REGISTRY = {
 
 def dispatch_move(move, side, hd, start_frame, duration, is_mirror=False):
     """Call the animation function for a single move string or dict.
-    Returns protect_rotation."""
+    Returns (protect_rotation, end_shape)."""
     move_type = move if isinstance(move, str) else move.get("type")
     is_dict   = isinstance(move, dict)
 
     entry = MOVE_REGISTRY.get(move_type)
     if not entry:
-        return False
+        return False, None
     fn, sets_protect = entry
 
     kwargs = {"side": side}
@@ -1077,7 +1231,8 @@ def dispatch_move(move, side, hd, start_frame, duration, is_mirror=False):
             kwargs["moves"] = move["moves"]
     elif move_type == "checkmark":
         if is_dict:
-            for key in ("rot1_x", "rot1_y", "rot1_z", "rot2_x", "rot2_y", "rot2_z"):
+            for key in ("rot1_x", "rot1_y", "rot1_z", "rot2_x", "rot2_y", "rot2_z",
+                        "arm_rot_x", "arm_rot_y", "arm_rot_z"):
                 if key in move:
                     kwargs[key] = move[key]
     elif move_type == "halfcircle":
@@ -1098,16 +1253,24 @@ def dispatch_move(move, side, hd, start_frame, duration, is_mirror=False):
                 if key in move:
                     kwargs[key] = move[key]
             if move_type == "orbit":
-                for key in ("rot_x", "rot_y", "rot_z"):
+                for key in ("rot_x", "rot_y", "rot_z",
+                            "rot_cycle_x", "rot_cycle_y", "rot_cycle_z",
+                            "arm_rot_x", "arm_rot_y", "arm_rot_z",
+                            "drift_loc_x", "drift_loc_y", "drift_loc_z"):
                     if key in move:
                         kwargs[key] = move[key]
-                if any(k in move for k in ("rot_x", "rot_y", "rot_z")):
+                if any(k in move for k in ("rot_x", "rot_y", "rot_z",
+                                           "rot_cycle_x", "rot_cycle_y", "rot_cycle_z")):
                     sets_protect = True
     elif move_type == "scallop":
         if is_dict:
-            for key in ("loc_x", "loc_y", "loc_z", "arch_height", "cycles", "settle"):
+            for key in ("loc_x", "loc_y", "loc_z", "arch_height", "cycles", "settle",
+                        "rot_x", "rot_y", "rot_z",
+                        "drift_rot_x", "drift_rot_y", "drift_rot_z"):
                 if key in move:
                     kwargs[key] = move[key]
+            if any(k in move for k in ("rot_x", "rot_y", "rot_z", "drift_rot_x", "drift_rot_y", "drift_rot_z")):
+                sets_protect = True
     elif move_type == "finger_wiggle":
         kwargs["shape_1"] = hd["shape"]
         kwargs["shape_2"] = move.get("shape_2", "Hand_Relaxed") if is_dict else "Hand_Relaxed"
@@ -1125,14 +1288,41 @@ def dispatch_move(move, side, hd, start_frame, duration, is_mirror=False):
 
     fn(start_frame, duration, **kwargs)
 
-    # Generic use_relaxed: inserts Hand_Relaxed at the move midpoint for smoother hand shape transitions.
-    # Works on any move type alongside from_shape.
+    # Generic mid_shape: keyframes an explicit hand shape at the move midpoint.
+    # Useful when the hand should peak at a shape and return (e.g. Pinch → Grab → Pinch in an orbit arc).
+    # When use_relaxed is also set, Hand_Relaxed is inserted at the quarter and three-quarter frames
+    # (between from_shape→mid_shape and mid_shape→end_shape) instead of the midpoint.
+    mid_shape = move.get("mid_shape") if is_dict else None
     if is_dict and move.get("use_relaxed"):
-        mid_frame = start_frame + duration // 2
-        bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
         relaxed_fingers = move.get("relaxed_fingers", ["Index", "Middle", "Ring", "Pinky"])
-        load_pose("Hand_Relaxed", side=side, apply_arm=False, apply_fingers=True,
-                  keyframe_on_frame=mid_frame, filter_fingers=relaxed_fingers)
+        bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
+        if mid_shape:
+            for frac in (0.25, 0.75):
+                load_pose("Hand_Relaxed", side=side, apply_arm=False, apply_fingers=True,
+                          keyframe_on_frame=round(start_frame + duration * frac),
+                          filter_fingers=relaxed_fingers)
+        else:
+            load_pose("Hand_Relaxed", side=side, apply_arm=False, apply_fingers=True,
+                      keyframe_on_frame=start_frame + duration // 2,
+                      filter_fingers=relaxed_fingers)
+    if mid_shape:
+        bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
+        load_pose(mid_shape, side=side, apply_arm=False, apply_fingers=True,
+                  keyframe_on_frame=start_frame + duration // 2)
+
+    # shape_transition: [start_frac, end_frac] — controls when the shape change begins and ends
+    # within the move, as fractions of duration (0.0–1.0).
+    # At start_frac the initial shape is keyframed; at end_frac the end_shape is keyframed.
+    # This lets shape changes happen at a specific point in a repeated move (e.g. mid-orbit).
+    shape_transition = move.get("shape_transition") if is_dict else None
+    if shape_transition and is_dict and "end_shape" in move:
+        t_start_frac, t_end_frac = shape_transition[0], shape_transition[1]
+        bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
+        load_pose(hd["shape"], side=side, apply_arm=False, apply_fingers=True,
+                  keyframe_on_frame=round(start_frame + t_start_frac * duration))
+        load_pose(move["end_shape"], side=side, apply_arm=False, apply_fingers=True,
+                  keyframe_on_frame=round(start_frame + t_end_frac * duration))
+
     end_shape_out = move.get("end_shape") if is_dict else None
     return sets_protect, end_shape_out
 
