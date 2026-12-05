@@ -70,7 +70,7 @@ ARM_RET_FRAMES   = 6
 CLIP_FPS         = 24
 
 EXPRESSION_MAP = {
-    "neutral":     {"Fcl_BRW_Neutral": 1, "Fcl_EYE_Neutral": 1, "Fcl_MTH_Close": 1, "Fcl_MTH_Fun": 0.5},
+    "neutral":     {"Fcl_MTH_Close": 0.5, "Fcl_MTH_Fun": 0.3},
     "happy":       {"Fcl_ALL_Joy": 1},
     "angry":       {"Fcl_ALL_Angry": 1},
     "sad":         {"Fcl_ALL_Sorrow": 1},

@@ -3471,6 +3471,39 @@
         "expression": "neutral",
         "duration": 12
     },
+    "žēl": {
+        "right": {
+            "shape": "Hand_A",
+            "location": "Location_BoobLeft",
+            "orientation": "Orientation_Left_x2_Back",
+            "move": { "type": "flip", "rot_y": 30, "loc_y": 0.04, "loc_z": 0.04 }
+        },
+        "left": {
+            "shape": "Start_Position",
+            "orientation": "Start_Position",
+            "move": null
+        },
+        "head": {"loc_y": -0.001},
+        "chest": {"rot_x": -3},
+        "expression": "sad",
+        "duration": 10
+    },
+    "prieks": {
+        "right": {
+            "shape": "Hand_Cup",
+            "location": "Location_ShoulderBackwards",
+            "orientation": "Orientation_Left_Back",
+            "move": {
+                "type": "circle", "plane": "xz", 
+                "radius_a": 20,
+                "cycles": 2, "direction": "cw", "settle": true
+            }
+        },
+        "left": "mirror_right",
+        "head": "Head_Nod",
+        "expression": "happy",
+        "duration": 20
+    },
     "labs": {
         "right": {
             "shape": "Hand_B",

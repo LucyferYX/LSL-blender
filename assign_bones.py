@@ -34,11 +34,14 @@ def dtrack(bone_name, target_name):
     c.target = t
     c.track_axis = 'TRACK_Y'
 
-def copy_rot(bone_name, target_name):
+def copy_rot(bone_name, target_name, mix='REPLACE'):
     b, t = pb(bone_name), em(target_name)
     if not b or not t: print(f"  SKIP CR {bone_name} → {target_name}"); return
     c = b.constraints.new('COPY_ROTATION')
     c.target = t
+    c.mix_mode     = mix        # 'REPLACE' (Blender default) or 'ADD'
+    c.target_space = 'WORLD'    # Blender default, set explicitly
+    c.owner_space  = 'WORLD'    # Blender default, set explicitly
 
 # ── RIGHT ARM ────────────────────────────────────────────────────────────────
 r_arm_bones = [
@@ -116,6 +119,12 @@ for bone, empty in l_fingers.items(): dtrack(bone, empty)
 # ── HEAD ─────────────────────────────────────────────────────────────────────
 clear("J_Bip_C_Head")
 dtrack("J_Bip_C_Head", "Empty_Head")
+
+# ── NECK + CHEST — Copy Rotation (axes X/Y/Z, no invert, influence 1.0, World space) ──
+clear("J_Bip_C_Neck")
+copy_rot("J_Bip_C_Neck", "Empty_Head", mix='REPLACE')    # neck follows head empty
+clear("J_Bip_C_Chest")
+copy_rot("J_Bip_C_Chest", "Empty_Chest", mix='ADD')      # sign-specific chest lean
 
 # ── EYES — Copy Rotation constraints ─────────────────────────────────────────
 # Each eye bone copies its Empty_*Eye rotation in Add mode so that
